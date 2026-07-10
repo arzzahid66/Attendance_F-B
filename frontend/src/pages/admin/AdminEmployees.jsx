@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../../api'
 
 export default function AdminEmployees() {
@@ -22,6 +23,29 @@ export default function AdminEmployees() {
     setError('')
     try {
       await api.post(`/admin/employees/${id}/${action}`)
+      load()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function remove(e) {
+    const ok = window.confirm(
+      `Permanently delete ${e.name} (${e.email})?\n\n` +
+        'Their devices and full attendance history are deleted too, and past reports will no ' +
+        'longer include them. This cannot be undone — use Disable to keep the history.'
+    )
+    if (!ok) return
+    setBusyId(e.id)
+    setError('')
+    try {
+      await api.delete(`/admin/employees/${e.id}`)
+      if (expandedId === e.id) {
+        setExpandedId(null)
+        setDevices(null)
+      }
       load()
     } catch (err) {
       setError(err.message)
@@ -69,16 +93,20 @@ export default function AdminEmployees() {
             <strong>{e.name}</strong>
             <span className={`status-pill status-${e.status}`}>{e.status}</span>
           </div>
+          <p className="muted" style={{ margin: '0 0 2px' }}>
+            {e.job_title || '—'} · {e.department || '—'} · {e.city || '—'}
+          </p>
           <p className="muted" style={{ margin: '0 0 8px' }}>
-            {e.email} · {e.active_device_count} device(s)
+            {e.email} · {e.phone || 'no phone'} · {e.active_device_count} device(s)
           </p>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {/* Approving a signup requires assigning a roster — that lives on the Approvals screen. */}
             {e.status === 'pending' && (
-              <button className="btn small" disabled={busyId === e.id} onClick={() => act(e.id, 'approve')}>
-                Approve
-              </button>
+              <Link to="/admin/approvals">
+                <button className="btn small" type="button">Review in Approvals</button>
+              </Link>
             )}
-            {e.status !== 'disabled' && (
+            {e.status !== 'disabled' && e.status !== 'pending' && (
               <button className="btn small danger" disabled={busyId === e.id} onClick={() => act(e.id, 'disable')}>
                 Disable
               </button>
@@ -90,6 +118,9 @@ export default function AdminEmployees() {
             )}
             <button className="btn small secondary" onClick={() => toggleDevices(e.id)}>
               {expandedId === e.id ? 'Hide devices' : 'View devices'}
+            </button>
+            <button className="btn small danger" disabled={busyId === e.id} onClick={() => remove(e)}>
+              Delete
             </button>
           </div>
 

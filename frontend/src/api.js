@@ -1,4 +1,7 @@
-const BASE_URL = '/api'
+// In dev, this is unset, so it falls back to '/api' which Vite proxies to the backend
+// (see vite.config.js). In production (Vercel), set VITE_API_BASE_URL to the full backend
+// URL, e.g. https://oas-ai.nlpbusiness.site/api
+const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
 
 function getAccessToken() {
   return localStorage.getItem('access_token')
@@ -82,6 +85,30 @@ export async function apiRequest(path, { method = 'GET', body, skipRefresh = fal
   }
 
   return data
+}
+
+// Binary/file download that still goes through BASE_URL + auth headers. Previously the CSV
+// export hardcoded '/api/...' and rebuilt headers by hand, so it ignored VITE_API_BASE_URL
+// and broke in production.
+export async function apiDownload(path, filename) {
+  let res = await doFetch(path, { method: 'GET' })
+  if (res.status === 401 && getRefreshToken() && (await tryRefresh())) {
+    res = await doFetch(path, { method: 'GET' })
+  }
+  if (!res.ok) {
+    const error = new Error(`Download failed (${res.status})`)
+    error.status = res.status
+    throw error
+  }
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
 }
 
 export const api = {
